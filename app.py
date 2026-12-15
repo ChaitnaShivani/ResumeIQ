@@ -1,8 +1,6 @@
 
-
 import streamlit as st
 import joblib
-import re
 
 from pathlib import Path
 from pypdf import PdfReader
@@ -132,20 +130,33 @@ div.stButton > button:hover {
 # 3. LOAD TRAINED MODEL
 # ==========================================
 
-MODEL_PATH = Path(
-    r"E:\Telegram Desktop\P-729 Dataset\P-561 Dataset\Resumes_Docx\resume_classifier.pkl"
-)
+# Find the folder containing app.py
+BASE_DIR = Path(__file__).resolve().parent
+
+# Model must be in the same folder as app.py
+MODEL_PATH = BASE_DIR / "resume_classifier.pkl"
 
 
 @st.cache_resource
 def load_model():
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Model file not found: {MODEL_PATH.name}. "
+            "Please upload resume_classifier.pkl to your GitHub repository."
+        )
+
     return joblib.load(MODEL_PATH)
 
 
 try:
     model = load_model()
+
 except Exception as e:
     st.error(f"Could not load the trained model: {e}")
+    st.info(
+        "Check that resume_classifier.pkl is present "
+        "in the same GitHub folder as app.py."
+    )
     st.stop()
 
 
@@ -154,6 +165,7 @@ except Exception as e:
 # ==========================================
 
 def extract_pdf(file):
+
     reader = PdfReader(file)
     text = []
 
@@ -164,12 +176,15 @@ def extract_pdf(file):
 
 
 def extract_docx(file):
+
     doc = Document(file)
     text = []
 
+    # Extract paragraphs
     for paragraph in doc.paragraphs:
         text.append(paragraph.text)
 
+    # Extract tables
     for table in doc.tables:
         for row in table.rows:
             for cell in row.cells:
@@ -179,6 +194,7 @@ def extract_docx(file):
 
 
 def extract_txt(file):
+
     return file.getvalue().decode(
         "utf-8",
         errors="ignore"
@@ -186,6 +202,7 @@ def extract_txt(file):
 
 
 def extract_resume_text(file):
+
     extension = Path(file.name).suffix.lower()
 
     if extension == ".pdf":
@@ -219,7 +236,7 @@ with st.sidebar:
         "PeopleSoft Resume",
         "React Developer",
         "SQL Developer",
-        "Workday"
+        "workday"
     ]
 
     for category in categories:
@@ -299,8 +316,9 @@ st.markdown(
 uploaded_file = st.file_uploader(
     "Choose a PDF, DOCX or TXT resume",
     type=["pdf", "docx", "txt"],
-    help="Maximum upload size is controlled by the app settings."
+    help="Upload a resume in PDF, DOCX or TXT format."
 )
+
 
 if uploaded_file is not None:
 
@@ -320,18 +338,28 @@ if uploaded_file is not None:
 
             with st.spinner("Analyzing resume..."):
 
+                # Extract resume text
                 resume_text = extract_resume_text(uploaded_file)
 
                 if not resume_text.strip():
+
                     st.error(
                         "No readable text found. "
                         "The PDF may be scanned or image-based."
                     )
+
                     st.stop()
 
+                # IMPORTANT:
+                # Pass raw extracted text because the trained
+                # TF-IDF + SVM pipeline was trained on raw text.
                 prediction = model.predict([resume_text])[0]
 
-            # Display prediction
+
+            # ==========================================
+            # 9. DISPLAY CLASSIFICATION RESULT
+            # ==========================================
+
             st.markdown("""
             <div class="result-card">
                 <p>ANALYSIS COMPLETE</p>
@@ -339,35 +367,41 @@ if uploaded_file is not None:
             </div>
             """, unsafe_allow_html=True)
 
-            st.success(f"Predicted Category: {prediction}")
+            st.success(
+                f"Predicted Category: {prediction}"
+            )
 
             result_col1, result_col2 = st.columns(2)
 
             with result_col1:
+
                 st.metric(
                     "Predicted Category",
                     prediction
                 )
 
             with result_col2:
+
                 st.metric(
                     "Extracted Characters",
                     f"{len(resume_text):,}"
                 )
 
             st.info(
-                "This is a model prediction for HR decision support. "
-                "Please review the resume manually before making "
-                "any recruitment decision."
+                "This is a machine learning prediction for HR "
+                "decision support. Please review the resume "
+                "manually before making any recruitment decision."
             )
 
         except Exception as e:
 
-            st.error(f"Error processing resume: {e}")
+            st.error(
+                f"Error processing resume: {e}"
+            )
 
 
 # ==========================================
-# 9. FOOTER
+# 10. FOOTER
 # ==========================================
 
 st.markdown("""
